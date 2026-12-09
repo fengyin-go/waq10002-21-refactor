@@ -42,13 +42,29 @@
         <tr>
           <th v-for="column in meta.fields" :key="column">{{ column }}</th>
           <th>当前状态</th>
+          <th v-if="meta.hold">依据核对</th>
           <th>可执行动作</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
+        <tr
+          v-for="row in rows"
+          :key="String(row.uid ?? row.id)"
+          :data-testid="`row-${row.id}`"
+          :data-uid="String(row.uid ?? '')"
+          :data-status="String(row.status)"
+        >
           <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
           <td>{{ row.status }}</td>
+          <td v-if="meta.hold">
+            <span
+              v-if="basisOf(row)"
+              class="basis-badge"
+              :class="basisOf(row)!.ok ? 'ok' : 'bad'"
+              :data-testid="`basis-${row.uid}`"
+            >{{ basisOf(row)!.text }}</span>
+            <span v-else>—</span>
+          </td>
           <td class="row-actions">
             <button
               v-for="action in meta.actions"
@@ -56,6 +72,7 @@
               class="link"
               type="button"
               :data-testid="`action-${row.id}-${action}`"
+              :data-uid="String(row.uid ?? '')"
               @click="runAction(action, row)"
             >
               {{ action }}
@@ -63,12 +80,41 @@
           </td>
         </tr>
         <tr v-if="!rows.length">
-          <td :colspan="meta.fields.length + 2" class="empty-state">
+          <td :colspan="columnCount" class="empty-state">
             暂无{{ meta.name }}数据，可先登记{{ meta.entity }}
           </td>
         </tr>
       </tbody>
     </table></div>
+
+    <section class="receipts" data-testid="receipts">
+      <h3>办理回执</h3>
+      <table class="data-table" v-if="receipts.length">
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>登记键</th>
+            <th>登记编号</th>
+            <th>动作</th>
+            <th>结果</th>
+            <th>回执内容</th>
+            <th v-if="meta.hold">依据核对</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in receipts" :key="item.id" :data-testid="`receipt-${item.id}`">
+            <td>{{ item.at }}</td>
+            <td>{{ item.rowId || '—' }}</td>
+            <td>{{ item.biz || '—' }}</td>
+            <td>{{ item.action }}</td>
+            <td>{{ item.ok ? item.status : '未办成' }}</td>
+            <td>{{ item.message }}</td>
+            <td v-if="meta.hold">{{ receiptBasis(item) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="receipts-empty">暂无办理回执，登记或办理后会在这里留痕，供事后回查。</p>
+    </section>
 
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
@@ -97,13 +143,16 @@
 import { computed, onMounted, ref } from 'vue'
 
 import {
+  basisForReceipt,
+  basisForRow,
   createEntry,
   downloadEntries,
   listEntries,
+  listReceipts,
   moduleMeta,
   runAction as applyAction,
 } from '@/api/local-service'
-import type { EntryRow } from '@/data/types'
+import type { EntryRow, Receipt } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -115,6 +164,8 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const receipts = ref<Receipt[]>([])
+const columnCount = meta.fields.length + (meta.hold ? 3 : 2)
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -129,6 +180,18 @@ const statusSummary = computed(() =>
     count: rows.value.filter((row) => String(row.status) === status).length,
   })),
 )
+
+function basisOf(row: EntryRow) {
+  return basisForRow(meta.key, row)
+}
+
+function receiptBasis(item: Receipt): string {
+  return basisForReceipt(meta.key, item)
+}
+
+function loadReceipts() {
+  receipts.value = listReceipts(meta.key).slice().reverse()
+}
 
 function resetFilters() {
   filters.value = {}
@@ -162,17 +225,20 @@ async function submitCreate() {
     errorMessage.value = error instanceof Error ? error.message : '登记失败'
   } finally {
     creating.value = false
+    loadReceipts()
   }
 }
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
   try {
-    const result = await applyAction(meta.key, Number(row.id), action)
+    const result = await applyAction(meta.key, String(row.uid ?? row.id), action)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
+  } finally {
+    loadReceipts()
   }
 }
 
@@ -190,5 +256,8 @@ async function reload() {
   }
 }
 
-onMounted(reload)
+onMounted(() => {
+  loadReceipts()
+  void reload()
+})
 </script>

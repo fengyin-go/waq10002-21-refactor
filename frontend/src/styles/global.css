@@ -253,3 +253,9 @@ h2 {
 }
 .status-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
 .legend-item { background: #eef2f7; border-radius: 999px; padding: 2px 10px; }
+.basis-badge { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; white-space: nowrap; }
+.basis-badge.ok { background: #e3f4e5; color: #1d6b2a; }
+.basis-badge.bad { background: #fde8e6; color: #b42318; }
+.receipts { margin-top: 16px; }
+.receipts h3 { font-size: 15px; margin: 0 0 8px; }
+.receipts-empty { color: var(--muted); font-size: 13px; }

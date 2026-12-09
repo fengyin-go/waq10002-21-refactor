@@ -69,4 +69,12 @@ npm run build
   `frontend/src/data/seed.ts`。
 - 状态流转由 `local-service.ts` 统一落盘，模块级字段校验和动作规则在
   `frontend/src/domain/<模块>.ts`，共享页面不写业务判断。
-- 想回到初始数据：清掉浏览器里 `pipeline-patrol:entries` 这一项，或调用 `resetModule(模块)`。
+- 每条记录有两个键：**登记键**（`id`，导出清单里的编号，新记录按十进制大数安全进一，
+  不与历史键重复，超出 Number 安全范围时用字符串保存）和**行键**（`uid`，模块内唯一的
+  办理引用，经办人点哪一行就办哪一行，登记键撞键的旧档也能各办各行）。
+- 各模块分开持久化在 `pipeline-patrol:entries:<模块>` 下，写某个模块只序列化它自己，
+  大体积历史模块不会拖慢其它模块的办理；旧版整体键 `pipeline-patrol:entries` 仍会被
+  只读迁移，不删不改。登记、上报、下达等办理都会留下**办理回执**，存在
+  `pipeline-patrol:receipts`，页面下方可回查；有核对规则的模块会在行上和回执旁
+  实时标注「依据成立 / 依据不成立」，查阅本身不改变任何办理状态。
+- 想回到初始数据：清掉浏览器里 `pipeline-patrol:` 前缀的各项，或调用 `resetModule(模块)`。
